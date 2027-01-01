@@ -22,14 +22,29 @@ Stateless Cloudflare Workers MCP server exposing read-only **ERC-918 Mineable To
 | `erc_detect_interfaces` | Probes `ERC-165 supportsInterface(bytes4)` for all 7 supported standards and returns exact `interfaceId` values. |
 | `erc_read_extensions` | Reads `ERC-2612` (`DOMAIN_SEPARATOR`, `nonces`), `ERC-4626` (`asset`, `totalAssets`), and `ERC-3156` (`maxFlashLoan`, `flashFee`). |
 
-## Setup & Deployment
+## Bundled Files
+
+- `contracts/ERC918MineableToken.sol` — Standalone zero-dependency Solidity contract (`ERC-20` + `ERC-918` + `ERC-165` + `ERC-2612 Permit` Low-S guard + `ERC-5267`).
+- `scripts/erc918_rpc_mock.py` — Zero-dependency Python 3.10+ Ethereum Keccak-256 & JSON-RPC 2.0 simulator (`--self-test`, `--mine`, `--serve`).
+
+## Setup, Bindings & Deployment
 
 ```bash
+# Install & verify
 pnpm install
 pnpm --filter erc918-rpc types
 pnpm --filter erc918-rpc check:types
-pnpm --filter @repo/mcp-common test -- erc918-rpc.tools.spec.ts
+pnpm --filter @repo/mcp-common exec vitest run src/shared-tools/erc918-rpc.tools.spec.ts
 pnpm --filter erc918-rpc test
+
+# Bind live RPC & contract (requires CLOUDFLARE_API_TOKEN)
+pnpm --filter erc918-rpc exec wrangler secret put ERC918_RPC_URL
+pnpm --filter erc918-rpc exec wrangler secret put ERC918_CONTRACT_ADDRESS
+
+# Local mock RPC + Worker dev server
+python3 apps/erc918-rpc/scripts/erc918_rpc_mock.py --serve --port 8545
 pnpm --filter erc918-rpc dev
+
+# Deploy to Cloudflare Workers
 pnpm --filter erc918-rpc deploy
 ```
