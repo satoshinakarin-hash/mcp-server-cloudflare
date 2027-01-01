@@ -4,8 +4,11 @@ import {
 	bytesToHex,
 	computeErc918Digest,
 	computeRetarget,
+	ERC_INTERFACE_IDS,
 	ERC918_SELECTORS,
+	erc165InterfaceId,
 	keccak256,
+	selectorOf,
 } from './erc918-rpc.tools'
 
 describe('erc918-rpc.tools', () => {
@@ -15,31 +18,49 @@ describe('erc918-rpc.tools', () => {
 		)
 	})
 
-	it('matches canonical ERC-918 and ERC-20 4-byte selectors', () => {
-		const enc = new TextEncoder()
-		expect(bytesToHex(keccak256(enc.encode('getChallengeNumber()')).slice(0, 4))).toBe(
-			ERC918_SELECTORS.getChallengeNumber
+	it('matches canonical ERC-918, ERC-20, ERC-165, ERC-2612, ERC-5267, ERC-4626, ERC-3156 selectors', () => {
+		expect(selectorOf('getChallengeNumber()')).toBe(ERC918_SELECTORS.getChallengeNumber)
+		expect(selectorOf('getMiningDifficulty()')).toBe(ERC918_SELECTORS.getMiningDifficulty)
+		expect(selectorOf('getMiningTarget()')).toBe(ERC918_SELECTORS.getMiningTarget)
+		expect(selectorOf('getMiningReward()')).toBe(ERC918_SELECTORS.getMiningReward)
+		expect(selectorOf('totalSupply()')).toBe('0x18160ddd')
+		expect(selectorOf('balanceOf(address)')).toBe('0x70a08231')
+		expect(selectorOf('supportsInterface(bytes4)')).toBe('0x01ffc9a7')
+		expect(selectorOf('DOMAIN_SEPARATOR()')).toBe(ERC918_SELECTORS.DOMAIN_SEPARATOR)
+		expect(selectorOf('nonces(address)')).toBe(ERC918_SELECTORS.nonces)
+		expect(selectorOf('eip712Domain()')).toBe(ERC918_SELECTORS.eip712Domain)
+		expect(selectorOf('asset()')).toBe(ERC918_SELECTORS.asset)
+		expect(selectorOf('totalAssets()')).toBe(ERC918_SELECTORS.totalAssets)
+		expect(selectorOf('maxFlashLoan(address)')).toBe(ERC918_SELECTORS.maxFlashLoan)
+		expect(selectorOf('flashFee(address,uint256)')).toBe(ERC918_SELECTORS.flashFee)
+	})
+
+	it('computes exact ERC-165 interfaceIds', () => {
+		expect(ERC_INTERFACE_IDS.ERC165).toBe('0x01ffc9a7')
+		expect(ERC_INTERFACE_IDS.ERC5267).toBe(ERC918_SELECTORS.eip712Domain)
+		expect(ERC_INTERFACE_IDS.ERC20).toBe(
+			erc165InterfaceId([
+				'totalSupply()',
+				'balanceOf(address)',
+				'transfer(address,uint256)',
+				'allowance(address,address)',
+				'approve(address,uint256)',
+				'transferFrom(address,address,uint256)',
+			])
 		)
-		expect(bytesToHex(keccak256(enc.encode('getMiningDifficulty()')).slice(0, 4))).toBe(
-			ERC918_SELECTORS.getMiningDifficulty
-		)
-		expect(bytesToHex(keccak256(enc.encode('getMiningTarget()')).slice(0, 4))).toBe(
-			ERC918_SELECTORS.getMiningTarget
-		)
-		expect(bytesToHex(keccak256(enc.encode('getMiningReward()')).slice(0, 4))).toBe(
-			ERC918_SELECTORS.getMiningReward
-		)
-		expect(bytesToHex(keccak256(enc.encode('totalSupply()')).slice(0, 4))).toBe('0x18160ddd')
-		expect(bytesToHex(keccak256(enc.encode('balanceOf(address)')).slice(0, 4))).toBe('0x70a08231')
+		expect(ERC_INTERFACE_IDS.ERC918).toMatch(/^0x[0-9a-f]{8}$/)
+		expect(ERC_INTERFACE_IDS.ERC2612).toMatch(/^0x[0-9a-f]{8}$/)
+		expect(ERC_INTERFACE_IDS.ERC4626).toMatch(/^0x[0-9a-f]{8}$/)
+		expect(ERC_INTERFACE_IDS.ERC3156).toMatch(/^0x[0-9a-f]{8}$/)
 	})
 
 	it('binds minter address in PoW digest (anti-MiTM)', () => {
 		const challenge = bytesToHex(keccak256(new TextEncoder().encode('ERC918_GENESIS_CHALLENGE')))
 		const minerA = '0x1111111111111111111111111111111111111111'
 		const minerB = '0x2222222222222222222222222222222222222222'
-		const dA = computeErc918Digest(challenge, minerA, 42n)
-		const dB = computeErc918Digest(challenge, minerB, 42n)
-		expect(dA).not.toBe(dB)
+		expect(computeErc918Digest(challenge, minerA, 42n)).not.toBe(
+			computeErc918Digest(challenge, minerB, 42n)
+		)
 	})
 
 	it('clamps retarget math strictly to [expected/2, expected*2]', () => {

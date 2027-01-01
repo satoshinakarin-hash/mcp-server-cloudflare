@@ -9,15 +9,32 @@ export interface Erc918RequiredEnv {
 
 // Canonical 4-byte ABI function selectors (verified against Ethereum Keccak-256)
 export const ERC918_SELECTORS = {
+	// ERC-918
 	getChallengeNumber: '0x4ef37628',
 	getMiningDifficulty: '0x17da485f',
 	getMiningTarget: '0x32e99708',
 	getMiningReward: '0x490203a7',
 	tokensMinted: '0x6de9f32b',
-	totalSupply: '0x18160ddd',
 	epochCount: '0x829965cc',
 	rewardEra: '0x2d38bf7a',
+	// ERC-20
+	totalSupply: '0x18160ddd',
 	balanceOf: '0x70a08231',
+	// ERC-165
+	supportsInterface: '0x01ffc9a7',
+	// ERC-2612 (Permit)
+	DOMAIN_SEPARATOR: '0x3644e515',
+	nonces: '0x7ecebe00',
+	// ERC-5267 (EIP-712 Domain)
+	eip712Domain: '0x84b0196e',
+	// ERC-4626 (Tokenized Vault)
+	asset: '0x38d52e0f',
+	totalAssets: '0x01e1d114',
+	convertToShares: '0xc6e6f592',
+	convertToAssets: '0x07a2d13a',
+	// ERC-3156 (Flash Loan)
+	maxFlashLoan: '0x613255ab',
+	flashFee: '0xd9d98ce4',
 } as const
 
 // =============================================================================
@@ -73,7 +90,6 @@ function keccakF1600(state: bigint[]): void {
 	const b = new Array<bigint>(25)
 
 	for (const rc of KECCAK_RC) {
-		// Theta
 		for (let x = 0; x < 5; x++) {
 			c[x] =
 				state[x]! ^
@@ -91,14 +107,12 @@ function keccakF1600(state: bigint[]): void {
 			}
 		}
 
-		// Rho & Pi
 		for (let x = 0; x < 5; x++) {
 			for (let y = 0; y < 5; y++) {
 				b[y + 5 * ((2 * x + 3 * y) % 5)] = rot64(state[x + 5 * y]!, KECCAK_R[x]![y]!)
 			}
 		}
 
-		// Chi
 		for (let x = 0; x < 5; x++) {
 			for (let y = 0; y < 5; y++) {
 				const a0 = b[x + 5 * y]!
@@ -108,7 +122,6 @@ function keccakF1600(state: bigint[]): void {
 			}
 		}
 
-		// Iota
 		state[0] = state[0]! ^ rc
 	}
 }
@@ -164,12 +177,84 @@ export function hexToBytes(hex: string): Uint8Array {
 	return out
 }
 
+export function selectorOf(signature: string): string {
+	return bytesToHex(keccak256(new TextEncoder().encode(signature)).slice(0, 4))
+}
+
+/** Computes exact ERC-165 interfaceId as the XOR of 4-byte function selectors. */
+export function erc165InterfaceId(signatures: readonly string[]): string {
+	const id = new Uint8Array(4)
+	for (const sig of signatures) {
+		const sel = keccak256(new TextEncoder().encode(sig)).slice(0, 4)
+		for (let i = 0; i < 4; i++) {
+			id[i] = id[i]! ^ sel[i]!
+		}
+	}
+	return bytesToHex(id)
+}
+
+export const ERC_INTERFACE_IDS = {
+	ERC165: '0x01ffc9a7',
+	ERC20: erc165InterfaceId([
+		'totalSupply()',
+		'balanceOf(address)',
+		'transfer(address,uint256)',
+		'allowance(address,address)',
+		'approve(address,uint256)',
+		'transferFrom(address,address,uint256)',
+	]),
+	ERC918: erc165InterfaceId([
+		'mint(uint256,bytes32)',
+		'getChallengeNumber()',
+		'getMiningDifficulty()',
+		'getMiningTarget()',
+		'getMiningReward()',
+	]),
+	ERC2612: erc165InterfaceId([
+		'permit(address,address,uint256,uint256,uint8,bytes32,bytes32)',
+		'nonces(address)',
+		'DOMAIN_SEPARATOR()',
+	]),
+	ERC5267: erc165InterfaceId(['eip712Domain()']),
+	ERC4626: erc165InterfaceId([
+		'asset()',
+		'totalAssets()',
+		'convertToShares(uint256)',
+		'convertToAssets(uint256)',
+		'maxDeposit(address)',
+		'previewDeposit(uint256)',
+		'deposit(uint256,address)',
+		'maxMint(address)',
+		'previewMint(uint256)',
+		'mint(uint256,address)',
+		'maxWithdraw(address)',
+		'previewWithdraw(uint256)',
+		'withdraw(uint256,address,address)',
+		'maxRedeem(address)',
+		'previewRedeem(uint256)',
+		'redeem(uint256,address,address)',
+	]),
+	ERC3156: erc165InterfaceId([
+		'maxFlashLoan(address)',
+		'flashFee(address,uint256)',
+		'flashLoan(address,address,uint256,bytes)',
+	]),
+} as const
+
 export function uint256ToBytes32(value: bigint): Uint8Array {
 	if (value < 0n || value >= 1n << 256n) {
 		throw new Error('uint256 out of range')
 	}
 	const hex = value.toString(16).padStart(64, '0')
 	return hexToBytes(hex)
+}
+
+export function encodeAddressWord(address: string): string {
+	return '0'.repeat(24) + address.slice(2).toLowerCase()
+}
+
+export function encodeBytes4Word(bytes4Hex: string): string {
+	return bytes4Hex.slice(2).toLowerCase().padEnd(64, '0')
 }
 
 export function computeErc918Digest(
@@ -248,9 +333,27 @@ async function ethCall(rpcUrl: string, to: string, data: string): Promise<string
 	return rpcCall(rpcUrl, 'eth_call', [{ to, data }, 'latest'])
 }
 
+async function tryEthCall(rpcUrl: string, to: string, data: string): Promise<string | null> {
+	try {
+		return await ethCall(rpcUrl, to, data)
+	} catch {
+		return null
+	}
+}
+
 function parseHexBigInt(val: string): bigint {
 	if (!val || val === '0x') return 0n
 	return BigInt(val)
+}
+
+function parseHexBool(val: string | null): boolean {
+	if (!val || val === '0x') return false
+	return parseHexBigInt(val) !== 0n
+}
+
+function parseHexAddress(val: string | null): string | null {
+	if (!val || val.length < 66) return null
+	return '0x' + val.slice(-40).toLowerCase()
 }
 
 function parseUint256Input(val: string): bigint {
@@ -264,8 +367,24 @@ function parseUint256Input(val: string): bigint {
 	return BigInt(trimmed)
 }
 
+function resolveRpcAndContract(
+	env: Erc918RequiredEnv,
+	rpcUrl?: string,
+	contractAddress?: string
+): { rpc: string; contract: string } | { error: string } {
+	const rpc = rpcUrl ?? env.ERC918_RPC_URL
+	const contract = contractAddress ?? env.ERC918_CONTRACT_ADDRESS
+	if (!rpc) return { error: 'Missing rpcUrl argument and ERC918_RPC_URL environment variable.' }
+	if (!contract) {
+		return {
+			error: 'Missing contractAddress argument and ERC918_CONTRACT_ADDRESS environment variable.',
+		}
+	}
+	return { rpc, contract }
+}
+
 /**
- * Registers ERC-918 RPC inspection and exact PoW verification tools.
+ * Registers ERC-918 + ERC-165/2612/5267/4626/3156 MCP tools.
  */
 export function registerErc918Tools<Env extends Erc918RequiredEnv>(
 	context: McpRegistrationContext<Env>
@@ -298,30 +417,9 @@ export function registerErc918Tools<Env extends Erc918RequiredEnv>(
 			},
 		},
 		async ({ rpcUrl, contractAddress, account }) => {
-			const targetRpc = rpcUrl ?? context.env.ERC918_RPC_URL
-			const targetContract = contractAddress ?? context.env.ERC918_CONTRACT_ADDRESS
-
-			if (!targetRpc) {
-				return {
-					isError: true,
-					content: [
-						{
-							type: 'text',
-							text: 'Missing rpcUrl argument and ERC918_RPC_URL environment variable.',
-						},
-					],
-				}
-			}
-			if (!targetContract) {
-				return {
-					isError: true,
-					content: [
-						{
-							type: 'text',
-							text: 'Missing contractAddress argument and ERC918_CONTRACT_ADDRESS environment variable.',
-						},
-					],
-				}
+			const resolved = resolveRpcAndContract(context.env, rpcUrl, contractAddress)
+			if ('error' in resolved) {
+				return { isError: true, content: [{ type: 'text', text: resolved.error }] }
 			}
 
 			const [
@@ -335,20 +433,20 @@ export function registerErc918Tools<Env extends Erc918RequiredEnv>(
 				epochCountHex,
 				rewardEraHex,
 			] = await Promise.all([
-				rpcCall(targetRpc, 'eth_blockNumber', []),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.getChallengeNumber),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.getMiningDifficulty),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.getMiningTarget),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.getMiningReward),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.tokensMinted),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.totalSupply),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.epochCount),
-				ethCall(targetRpc, targetContract, ERC918_SELECTORS.rewardEra),
+				rpcCall(resolved.rpc, 'eth_blockNumber', []),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.getChallengeNumber),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.getMiningDifficulty),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.getMiningTarget),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.getMiningReward),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.tokensMinted),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.totalSupply),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.epochCount),
+				ethCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.rewardEra),
 			])
 
 			const result: Record<string, string> = {
-				rpcUrl: targetRpc,
-				contractAddress: targetContract,
+				rpcUrl: resolved.rpc,
+				contractAddress: resolved.contract,
 				blockNumber: parseHexBigInt(blockNumberHex).toString(10),
 				challengeNumber,
 				miningDifficulty: parseHexBigInt(difficultyHex).toString(10),
@@ -362,9 +460,11 @@ export function registerErc918Tools<Env extends Erc918RequiredEnv>(
 			}
 
 			if (account) {
-				const balData =
-					ERC918_SELECTORS.balanceOf + '0'.repeat(24) + account.slice(2).toLowerCase()
-				const balHex = await ethCall(targetRpc, targetContract, balData)
+				const balHex = await ethCall(
+					resolved.rpc,
+					resolved.contract,
+					ERC918_SELECTORS.balanceOf + encodeAddressWord(account)
+				)
 				result.account = account
 				result.accountBalance = parseHexBigInt(balHex).toString(10)
 			}
@@ -469,6 +569,158 @@ export function registerErc918Tools<Env extends Erc918RequiredEnv>(
 						),
 					},
 				],
+			}
+		}
+	)
+
+	context.registerTool(
+		'erc_detect_interfaces',
+		{
+			description:
+				'Probe a contract via ERC-165 supportsInterface(bytes4) for ERC-165, ERC-20, ERC-918, ERC-2612 (Permit), ERC-5267 (EIP-712 Domain), ERC-4626 (Vault), and ERC-3156 (Flash Loan).',
+			inputSchema: z.object({
+				rpcUrl: z.string().url().optional(),
+				contractAddress: z
+					.string()
+					.regex(/^0x[0-9a-fA-F]{40}$/)
+					.optional(),
+			}),
+			annotations: {
+				title: 'Detect ERC-165 supported interfaces',
+				readOnlyHint: true,
+			},
+		},
+		async ({ rpcUrl, contractAddress }) => {
+			const resolved = resolveRpcAndContract(context.env, rpcUrl, contractAddress)
+			if ('error' in resolved) {
+				return { isError: true, content: [{ type: 'text', text: resolved.error }] }
+			}
+
+			const entries = Object.entries(ERC_INTERFACE_IDS) as [
+				keyof typeof ERC_INTERFACE_IDS,
+				string,
+			][]
+			const checks = await Promise.all(
+				entries.map(async ([name, interfaceId]) => {
+					const raw = await tryEthCall(
+						resolved.rpc,
+						resolved.contract,
+						ERC918_SELECTORS.supportsInterface + encodeBytes4Word(interfaceId)
+					)
+					return [name, { interfaceId, supported: parseHexBool(raw) }] as const
+				})
+			)
+
+			return {
+				content: [
+					{
+						type: 'text',
+						text: JSON.stringify(
+							{
+								rpcUrl: resolved.rpc,
+								contractAddress: resolved.contract,
+								interfaces: Object.fromEntries(checks),
+							},
+							null,
+							2
+						),
+					},
+				],
+			}
+		}
+	)
+
+	context.registerTool(
+		'erc_read_extensions',
+		{
+			description:
+				'Read optional ERC-20 extension state: ERC-2612 (DOMAIN_SEPARATOR, nonces), ERC-4626 (asset, totalAssets), and ERC-3156 (maxFlashLoan, flashFee).',
+			inputSchema: z.object({
+				rpcUrl: z.string().url().optional(),
+				contractAddress: z
+					.string()
+					.regex(/^0x[0-9a-fA-F]{40}$/)
+					.optional(),
+				account: z
+					.string()
+					.regex(/^0x[0-9a-fA-F]{40}$/)
+					.optional()
+					.describe('Optional owner address for ERC-2612 nonces(address)'),
+				flashToken: z
+					.string()
+					.regex(/^0x[0-9a-fA-F]{40}$/)
+					.optional()
+					.describe('Optional token address for ERC-3156 maxFlashLoan/flashFee'),
+				flashAmount: z
+					.string()
+					.optional()
+					.describe('Optional uint256 amount for ERC-3156 flashFee'),
+			}),
+			annotations: {
+				title: 'Read ERC-20 extension state',
+				readOnlyHint: true,
+			},
+		},
+		async ({ rpcUrl, contractAddress, account, flashToken, flashAmount }) => {
+			const resolved = resolveRpcAndContract(context.env, rpcUrl, contractAddress)
+			if ('error' in resolved) {
+				return { isError: true, content: [{ type: 'text', text: resolved.error }] }
+			}
+
+			const [domainSeparator, assetRaw, totalAssetsRaw] = await Promise.all([
+				tryEthCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.DOMAIN_SEPARATOR),
+				tryEthCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.asset),
+				tryEthCall(resolved.rpc, resolved.contract, ERC918_SELECTORS.totalAssets),
+			])
+
+			const out: Record<string, unknown> = {
+				rpcUrl: resolved.rpc,
+				contractAddress: resolved.contract,
+				erc2612: {
+					domainSeparator,
+				},
+				erc4626: {
+					asset: parseHexAddress(assetRaw),
+					totalAssets: totalAssetsRaw ? parseHexBigInt(totalAssetsRaw).toString(10) : null,
+				},
+			}
+
+			if (account) {
+				const nonceRaw = await tryEthCall(
+					resolved.rpc,
+					resolved.contract,
+					ERC918_SELECTORS.nonces + encodeAddressWord(account)
+				)
+				;(out.erc2612 as Record<string, unknown>).account = account
+				;(out.erc2612 as Record<string, unknown>).nonce = nonceRaw
+					? parseHexBigInt(nonceRaw).toString(10)
+					: null
+			}
+
+			if (flashToken) {
+				const maxLoanRaw = await tryEthCall(
+					resolved.rpc,
+					resolved.contract,
+					ERC918_SELECTORS.maxFlashLoan + encodeAddressWord(flashToken)
+				)
+				const feeRaw = flashAmount
+					? await tryEthCall(
+							resolved.rpc,
+							resolved.contract,
+							ERC918_SELECTORS.flashFee +
+								encodeAddressWord(flashToken) +
+								parseUint256Input(flashAmount).toString(16).padStart(64, '0')
+						)
+					: null
+				out.erc3156 = {
+					token: flashToken,
+					maxFlashLoan: maxLoanRaw ? parseHexBigInt(maxLoanRaw).toString(10) : null,
+					flashFee: feeRaw ? parseHexBigInt(feeRaw).toString(10) : null,
+				}
+			}
+
+			return {
+				content: [{ type: 'text', text: JSON.stringify(out, null, 2) }],
 			}
 		}
 	)

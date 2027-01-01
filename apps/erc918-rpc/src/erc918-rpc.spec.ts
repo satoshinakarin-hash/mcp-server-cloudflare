@@ -11,6 +11,12 @@ testStatelessMcpApp<Env>({
 	handler: mcpHandler,
 	env: env as unknown as Env,
 	url: 'https://erc918-rpc.local',
-	expectedTools: ['erc918_get_state', 'erc918_verify_pow', 'erc918_compute_retarget'],
+	expectedTools: [
+		'erc918_get_state',
+		'erc918_verify_pow',
+		'erc918_compute_retarget',
+		'erc_detect_interfaces',
+		'erc_read_extensions',
+	],
 	expectedPrompts: [],
 })
