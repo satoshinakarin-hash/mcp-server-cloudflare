@@ -1,0 +1,31 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "mcp-cloudflare-erc918-rpc",
+	"main": "src/erc918-rpc.app.ts",
+	"compatibility_date": "2026-06-05",
+	"compatibility_flags": ["nodejs_compat"],
+	"minify": true,
+	"observability": {
+		"enabled": true,
+		"traces": {
+			"enabled": true,
+			"head_sampling_rate": 0.1
+		}
+	},
+	"analytics_engine_datasets": [
+		{
+			"binding": "MCP_METRICS",
+			"dataset": "mcp-metrics-dev"
+		}
+	],
+	"vars": {
+		"ENVIRONMENT": "development",
+		"MCP_SERVER_NAME": "erc918-rpc",
+		"MCP_SERVER_VERSION": "0.1.0",
+		"ERC918_RPC_URL": "http://127.0.0.1:8545",
+		"ERC918_CONTRACT_ADDRESS": "0x9180000000000000000000000000000000000918"
+	},
+	"dev": {
+		"port": 8978
+	}
+}
