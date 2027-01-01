@@ -4,6 +4,8 @@ export interface Env {
 	MCP_SERVER_VERSION: string
 	ERC918_RPC_URL?: string
 	ERC918_CONTRACT_ADDRESS?: string
+	GITHUB_TOKEN?: string
+	GITHUB_API_URL?: string
 	MCP_SERVICE_HOSTNAME?: string
 	MCP_METRICS: AnalyticsEngineDataset
 	SENTRY_ACCESS_CLIENT_ID?: string

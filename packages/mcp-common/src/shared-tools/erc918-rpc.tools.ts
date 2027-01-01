@@ -91,12 +91,7 @@ function keccakF1600(state: bigint[]): void {
 
 	for (const rc of KECCAK_RC) {
 		for (let x = 0; x < 5; x++) {
-			c[x] =
-				state[x]! ^
-				state[x + 5]! ^
-				state[x + 10]! ^
-				state[x + 15]! ^
-				state[x + 20]!
+			c[x] = state[x]! ^ state[x + 5]! ^ state[x + 10]! ^ state[x + 15]! ^ state[x + 20]!
 		}
 		for (let x = 0; x < 5; x++) {
 			d[x] = c[(x + 4) % 5]! ^ rot64(c[(x + 1) % 5]!, 1)
@@ -118,7 +113,7 @@ function keccakF1600(state: bigint[]): void {
 				const a0 = b[x + 5 * y]!
 				const a1 = b[((x + 1) % 5) + 5 * y]!
 				const a2 = b[((x + 2) % 5) + 5 * y]!
-				state[x + 5 * y] = a0 ^ ((~a1 & MASK64) & a2)
+				state[x + 5 * y] = a0 ^ (~a1 & MASK64 & a2)
 			}
 		}
 

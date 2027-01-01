@@ -1,0 +1,68 @@
+name: ERC-918 RPC & GitHub Auth Worker
+
+on:
+  push:
+    branches: ['main']
+    paths:
+      - 'apps/erc918-rpc/**'
+      - 'packages/mcp-common/src/shared-tools/erc918-rpc*'
+      - 'packages/mcp-common/src/shared-tools/github-auth*'
+      - '.github/workflows/erc918-rpc.yml'
+  pull_request:
+    paths:
+      - 'apps/erc918-rpc/**'
+      - 'packages/mcp-common/src/shared-tools/erc918-rpc*'
+      - 'packages/mcp-common/src/shared-tools/github-auth*'
+      - '.github/workflows/erc918-rpc.yml'
+  workflow_dispatch:
+
+env:
+  FORCE_COLOR: 1
+
+jobs:
+  verify-and-deploy:
+    name: Verify & Deploy ERC-918 MCP Worker
+    runs-on: ubuntu-24.04
+    # Least-privilege built-in GITHUB_TOKEN permissions per GitHub Actions auth guide
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    concurrency: ${{ github.workflow }}-${{ github.ref }}
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      - name: Generate & check Worker types
+        run: |
+          pnpm --filter erc918-rpc types
+          pnpm --filter erc918-rpc check:types
+
+      - name: Run ESLint
+        run: pnpm --filter erc918-rpc check:lint
+
+      - name: Run ERC-918 & GitHub Auth unit tests
+        run: |
+          pnpm --filter @repo/mcp-common exec vitest run \
+            src/shared-tools/erc918-rpc.tools.spec.ts \
+            src/shared-tools/github-auth.tools.spec.ts
+
+      - name: Run Cloudflare Workers runtime tests
+        run: pnpm --filter erc918-rpc test
+
+      - name: Verify Python Keccak-256 & ERC-918 parity
+        run: python3 apps/erc918-rpc/scripts/erc918_rpc_mock.py --self-test
+
+      - name: Dry-run Worker bundle compile
+        run: pnpm --filter erc918-rpc exec wrangler deploy --dry-run --env production
+
+      - name: Deploy to Cloudflare Workers (production)
+        if: github.event_name != 'pull_request' && env.CLOUDFLARE_API_TOKEN != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID || '099d16d050f81555fb967606fd78ca14' }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: pnpm --filter erc918-rpc exec wrangler deploy --env production

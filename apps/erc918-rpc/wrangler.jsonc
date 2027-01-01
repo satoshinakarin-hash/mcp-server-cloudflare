@@ -24,12 +24,32 @@
 		"MCP_SERVER_NAME": "erc918-rpc",
 		"MCP_SERVER_VERSION": "0.1.0",
 		"ERC918_RPC_URL": "https://ethereum-rpc.publicnode.com",
-		"ERC918_CONTRACT_ADDRESS": "0xB6eD7644C69416d67B522e20bC294A9a9B405B31"
+		"ERC918_CONTRACT_ADDRESS": "0xB6eD7644C69416d67B522e20bC294A9a9B405B31",
+		"GITHUB_API_URL": "https://api.github.com"
 	},
 	"dev": {
 		"port": 8978
 	},
 	"env": {
+		"staging": {
+			"name": "mcp-cloudflare-erc918-rpc-staging",
+			"account_id": "099d16d050f81555fb967606fd78ca14",
+			"workers_dev": true,
+			"analytics_engine_datasets": [
+				{
+					"binding": "MCP_METRICS",
+					"dataset": "mcp-metrics-staging"
+				}
+			],
+			"vars": {
+				"ENVIRONMENT": "staging",
+				"MCP_SERVER_NAME": "erc918-rpc",
+				"MCP_SERVER_VERSION": "0.1.0",
+				"ERC918_RPC_URL": "https://ethereum-rpc.publicnode.com",
+				"ERC918_CONTRACT_ADDRESS": "0xB6eD7644C69416d67B522e20bC294A9a9B405B31",
+				"GITHUB_API_URL": "https://api.github.com"
+			}
+		},
 		"production": {
 			"name": "mcp-cloudflare-erc918-rpc",
 			"account_id": "099d16d050f81555fb967606fd78ca14",
@@ -45,7 +65,8 @@
 				"MCP_SERVER_NAME": "erc918-rpc",
 				"MCP_SERVER_VERSION": "0.1.0",
 				"ERC918_RPC_URL": "https://ethereum-rpc.publicnode.com",
-				"ERC918_CONTRACT_ADDRESS": "0xB6eD7644C69416d67B522e20bC294A9a9B405B31"
+				"ERC918_CONTRACT_ADDRESS": "0xB6eD7644C69416d67B522e20bC294A9a9B405B31",
+				"GITHUB_API_URL": "https://api.github.com"
 			}
 		}
 	}

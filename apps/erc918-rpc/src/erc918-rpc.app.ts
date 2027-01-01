@@ -1,5 +1,6 @@
 import { createPublicMcpApp } from '@repo/mcp-common/src/mcp-app'
 import { registerErc918Tools } from '@repo/mcp-common/src/shared-tools/erc918-rpc.tools'
+import { registerGithubAuthTools } from '@repo/mcp-common/src/shared-tools/github-auth.tools'
 
 import type { CloudflareMcpHandler } from '@repo/mcp-common/src/server'
 import type { Env } from './erc918-rpc.context'
@@ -23,6 +24,7 @@ function buildAppForHostnames(hostnames: readonly string[]) {
 		serviceHostnames: hostnames,
 		register(context) {
 			registerErc918Tools(context)
+			registerGithubAuthTools(context)
 		},
 	})
 }

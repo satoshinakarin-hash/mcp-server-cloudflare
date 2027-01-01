@@ -5,8 +5,8 @@ import {
 	computeErc918Digest,
 	computeRetarget,
 	ERC_INTERFACE_IDS,
-	ERC918_SELECTORS,
 	erc165InterfaceId,
+	ERC918_SELECTORS,
 	keccak256,
 	selectorOf,
 } from './erc918-rpc.tools'
